@@ -157,7 +157,7 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
         </div>
 
         {/* Category Filter Grid with real icons */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 pb-1">
           <button
             onClick={() => {
               setSelectedCategory('All');
@@ -529,4 +529,3 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
     </div>
   );
 };
-
