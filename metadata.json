@@ -1,0 +1,7 @@
+{
+  "name": "流放罗盘 (Exile Compass)",
+  "description": "流放之路 PoE 1 & PoE 2 实时市场行情、通货汇率与暗金物价查询工具。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
