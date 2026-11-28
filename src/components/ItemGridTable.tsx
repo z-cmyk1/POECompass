@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search,
   TrendingUp,
@@ -29,6 +29,7 @@ interface ItemGridTableProps {
   divineIcon?: string;
   chaosIcon?: string;
   exaltedIcon?: string;
+  marketUpdatedAt?: string;
 }
 
 const DEFAULT_DIVINE_ICON =
@@ -72,6 +73,7 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
   divineIcon,
   chaosIcon,
   exaltedIcon,
+  marketUpdatedAt,
 }) => {
   const t = translations[lang];
   const [searchQuery, setSearchQuery] = useState('');
@@ -81,7 +83,9 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
   const [hoveredTooltip, setHoveredTooltip] = useState<{
     item: PoEItem;
     rect: DOMRect;
+    trigger: 'hover' | 'click';
   } | null>(null);
+  const lastTouchAtRef = useRef<number>(0);
   const [isMobileOrLandscape, setIsMobileOrLandscape] = useState(false);
   const [categoriesExpanded, setCategoriesExpanded] = useState(false);
 
@@ -109,10 +113,36 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
   }, [selectedLeague]);
 
   useEffect(() => {
-    const clearHover = () => setHoveredTooltip(null);
+    const clearHover = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target && typeof target.closest === 'function' && target.closest('[data-item-tooltip-card="true"]')) {
+        return;
+      }
+      setHoveredTooltip(null);
+    };
     window.addEventListener('scroll', clearHover, true);
     return () => window.removeEventListener('scroll', clearHover, true);
   }, []);
+
+  useEffect(() => {
+    if (!hoveredTooltip) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || typeof target.closest !== 'function') {
+        setHoveredTooltip(null);
+        return;
+      }
+      if (
+        target.closest('[data-item-tooltip-card="true"]') ||
+        target.closest('[data-tooltip-trigger="true"]')
+      ) {
+        return;
+      }
+      setHoveredTooltip(null);
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+  }, [hoveredTooltip]);
 
   const divIconSrc = getPoedbIconUrl(divineIcon || DEFAULT_DIVINE_ICON);
   const chaosIconSrc = getPoedbIconUrl(chaosIcon || DEFAULT_CHAOS_ICON);
@@ -339,15 +369,27 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                     <td className="py-2.5 px-2.5 sm:px-4">
                       <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
                         <div
-                          onMouseEnter={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setHoveredTooltip({ item, rect });
+                          data-tooltip-trigger="true"
+                          onTouchStart={() => {
+                            lastTouchAtRef.current = Date.now();
                           }}
-                          onMouseLeave={() => setHoveredTooltip(null)}
+                          onPointerEnter={(e) => {
+                            if (e.pointerType !== 'mouse') return;
+                            if (Date.now() - lastTouchAtRef.current < 800) return;
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setHoveredTooltip({ item, rect, trigger: 'hover' });
+                          }}
+                          onPointerLeave={(e) => {
+                            if (e.pointerType !== 'mouse') return;
+                            setHoveredTooltip((prev) => (prev?.trigger === 'hover' ? null : prev));
+                          }}
                           onClick={(e) => {
+                            e.stopPropagation();
                             const rect = e.currentTarget.getBoundingClientRect();
                             setHoveredTooltip((prev) =>
-                              prev?.item.id === item.id ? null : { item, rect }
+                              prev?.item.id === item.id && prev.trigger === 'click'
+                                ? null
+                                : { item, rect, trigger: 'click' }
                             );
                           }}
                           className="w-8 h-8 sm:w-10 sm:h-10 rounded-md bg-slate-950 border border-amber-500/30 flex items-center justify-center p-1 shrink-0 overflow-hidden shadow-md shadow-amber-500/5 hover:border-amber-400 hover:scale-105 hover:shadow-amber-500/20 transition-all cursor-help"
@@ -364,7 +406,10 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center space-x-1.5 flex-wrap">
                             <button
-                              onClick={() => onSelectItemForChart(item)}
+                              onClick={() => {
+                                setHoveredTooltip(null);
+                                onSelectItemForChart(item);
+                              }}
                               className="font-semibold text-amber-200 group-hover:text-amber-300 transition-colors text-left truncate block cursor-pointer text-xs sm:text-sm max-w-full"
                               title={displayName}
                             >
@@ -553,7 +598,10 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                         </a>
                       )}
                       <button
-                        onClick={() => onSelectItemForChart(item)}
+                        onClick={() => {
+                          setHoveredTooltip(null);
+                          onSelectItemForChart(item);
+                        }}
                         title={
                           lang === 'zh'
                             ? '查看历史价格走势图'
@@ -595,7 +643,11 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
         divineIconSrc={divIconSrc}
         chaosIconSrc={chaosIconSrc}
         exaltedIconSrc={exaltedIconSrc}
+        interactive={hoveredTooltip?.trigger === 'click'}
+        onClose={() => setHoveredTooltip(null)}
+        marketUpdatedAt={marketUpdatedAt}
       />
     </div>
   );
 };
+
