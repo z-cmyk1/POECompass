@@ -110,7 +110,7 @@ const NINJA_MAX_CONCURRENCY = 2;
 const NINJA_MIN_INTERVAL_MS = 220;
 
 function normalizeGame(val: unknown): GameVersion {
-  return String(val || '').toLowerCase() === 'poe2' ? 'poe2' : 'poe1';
+  return String(val || '').toLowerCase() === 'poe1' ? 'poe1' : 'poe2';
 }
 
 function getNinjaBase(game: GameVersion): string {
@@ -363,6 +363,7 @@ interface HistoryPoint {
 
 interface CachedHistory {
   fetchedAt: number;
+  etag: string;
   data: {
     id: string;
     unit: 'chaos' | 'divine' | 'exalted';
@@ -370,6 +371,32 @@ interface CachedHistory {
     title: string;
     points: HistoryPoint[];
   };
+}
+
+function computeJsonEtag(payload: unknown): string {
+  const hash = crypto.createHash('sha1').update(JSON.stringify(payload)).digest('hex').slice(0, 16);
+  return `"${hash}"`;
+}
+
+function sendConditionalJson(
+  req: express.Request,
+  res: express.Response,
+  payload: unknown,
+  etag: string
+) {
+  res.setHeader('ETag', etag);
+  res.setHeader('Cache-Control', 'private, no-cache');
+  const ifNoneMatch = req.headers['if-none-match'];
+  if (
+    ifNoneMatch &&
+    String(ifNoneMatch)
+      .split(',')
+      .map((s) => s.trim())
+      .includes(etag)
+  ) {
+    return res.status(304).end();
+  }
+  return res.json(payload);
 }
 
 const leagueMarketCaches = new Map<string, LeagueMarketCache>();
@@ -930,6 +957,7 @@ const tooltipExtraCache = new Map<
   string,
   {
     fetchedAt: number;
+    etag: string;
     data: {
       baseTypeZh?: string;
       itemTypeZh?: string;
@@ -2176,7 +2204,7 @@ app.get('/api/items/:id/tooltip', async (req, res) => {
 
   const cached = tooltipExtraCache.get(cacheKey);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS_BY_GAME[game] * 3) {
-    return res.json(cached.data);
+    return sendConditionalJson(req, res, cached.data, cached.etag);
   }
 
   try {
@@ -2224,8 +2252,9 @@ app.get('/api/items/:id/tooltip', async (req, res) => {
         mods: [],
         mutatedMods: mutatedMods.length > 0 ? mutatedMods : undefined,
       };
-      tooltipExtraCache.set(cacheKey, { fetchedAt: Date.now(), data: partial });
-      return res.json(partial);
+      const etag = computeJsonEtag(partial);
+      tooltipExtraCache.set(cacheKey, { fetchedAt: Date.now(), etag, data: partial });
+      return sendConditionalJson(req, res, partial, etag);
     }
 
     const html = await pageRes.text();
@@ -2238,15 +2267,17 @@ app.get('/api/items/:id/tooltip', async (req, res) => {
         mods: [],
         mutatedMods: mutatedMods.length > 0 ? mutatedMods : undefined,
       };
-      tooltipExtraCache.set(cacheKey, { fetchedAt: Date.now(), data: partial });
-      return res.json(partial);
+      const etag = computeJsonEtag(partial);
+      tooltipExtraCache.set(cacheKey, { fetchedAt: Date.now(), etag, data: partial });
+      return sendConditionalJson(req, res, partial, etag);
     }
 
     const snippet = html.slice(popupIdx, popupIdx + 6000);
     if (snippet.includes('BuffGroupsID')) {
       const partial = { properties: [], mods: [] };
-      tooltipExtraCache.set(cacheKey, { fetchedAt: Date.now(), data: partial });
-      return res.json(partial);
+      const etag = computeJsonEtag(partial);
+      tooltipExtraCache.set(cacheKey, { fetchedAt: Date.now(), etag, data: partial });
+      return sendConditionalJson(req, res, partial, etag);
     }
 
     const typeLineMatch = snippet.match(/<div class="itemName typeLine">\s*<span class="lc">([^<]+)<\/span>/i);
@@ -2304,12 +2335,13 @@ app.get('/api/items/:id/tooltip', async (req, res) => {
       flavourText,
       description,
     };
+    const etag = computeJsonEtag(result);
     if (tooltipExtraCache.size >= 2000) {
       const oldestKey = tooltipExtraCache.keys().next().value;
       if (oldestKey) tooltipExtraCache.delete(oldestKey);
     }
-    tooltipExtraCache.set(cacheKey, { fetchedAt: Date.now(), data: result });
-    res.json(result);
+    tooltipExtraCache.set(cacheKey, { fetchedAt: Date.now(), etag, data: result });
+    return sendConditionalJson(req, res, result, etag);
   } catch {
     res.json({ properties: [], mods: [] });
   }
@@ -2325,7 +2357,7 @@ app.get('/api/items/:id/history', async (req, res) => {
 
   const cached = historyCache.get(cacheKey);
   if (cached && Date.now() - cached.fetchedAt < ttlMs) {
-    return res.json(cached.data);
+    return sendConditionalJson(req, res, cached.data, cached.etag);
   }
 
   try {
@@ -2454,12 +2486,13 @@ app.get('/api/items/:id/history', async (req, res) => {
     }
 
     const result = { id, unit, volumeUnit, title, points };
+    const etag = computeJsonEtag(result);
     if (historyCache.size >= 2000) {
       const oldestKey = historyCache.keys().next().value;
       if (oldestKey) historyCache.delete(oldestKey);
     }
-    historyCache.set(cacheKey, { fetchedAt: Date.now(), data: result });
-    res.json(result);
+    historyCache.set(cacheKey, { fetchedAt: Date.now(), etag, data: result });
+    return sendConditionalJson(req, res, result, etag);
   } catch (err: any) {
     console.error(`Failed to load history for ${id}:`, err?.message || err);
     res.status(500).json({ error: 'Failed to fetch item history' });
@@ -2547,8 +2580,8 @@ app.get('/api/market/summary', async (req, res) => {
 async function startServer() {
   const PORT = process.env.PORT || 3000;
 
-  // Warm up default PoE1 league from poe.ninja in background respecting rate limits
-  syncLeagueFromNinja('poe1', 'Covens', false).catch((err) =>
+  // Warm up default PoE2 league from poe.ninja in background respecting rate limits
+  syncLeagueFromNinja('poe2', 'Runes of Aldur', false).catch((err) =>
     console.error('Initial poe.ninja sync error:', err)
   );
 
