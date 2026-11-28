@@ -110,8 +110,8 @@ export default function App() {
       />
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="space-y-6 animate-fadeIn">
+      <main className="flex-1 w-full max-w-[1920px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-6">
+        <div className="space-y-4 sm:space-y-6 animate-fadeIn">
           <MarketOverview
             lang={lang}
             game={game}
@@ -138,8 +138,8 @@ export default function App() {
       </main>
 
       {/* Footer: Data Sources & Disclaimer */}
-      <footer className="border-t border-slate-800/80 bg-slate-900/60 py-6 px-4 sm:px-6 lg:px-8 text-xs text-slate-400">
-        <div className="max-w-7xl mx-auto space-y-2.5 text-center sm:text-left">
+      <footer className="border-t border-slate-800/80 bg-slate-900/60 py-5 sm:py-6 px-3 sm:px-6 lg:px-8 xl:px-10 text-xs text-slate-400">
+        <div className="w-full max-w-[1920px] mx-auto space-y-2.5 text-center sm:text-left">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-slate-300">
             <div className="font-semibold text-amber-300/90">
               {lang === 'zh' ? '流放罗盘 (Exile Compass)' : 'Exile Compass (流放罗盘)'}
@@ -201,4 +201,3 @@ export default function App() {
     </div>
   );
 }
-

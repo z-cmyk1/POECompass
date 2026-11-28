@@ -60,4 +60,3 @@ export const translations = {
     showMore: '加载更多道具',
   },
 };
-

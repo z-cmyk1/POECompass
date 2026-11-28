@@ -276,4 +276,3 @@ export function buildPoENinjaTradeUrl(item: PoEItem, league: string): string | n
     JSON.stringify(payload)
   )}`;
 }
-

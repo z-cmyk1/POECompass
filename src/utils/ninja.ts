@@ -62,4 +62,3 @@ export function getNinjaExternalUrl(
       : POE1_SLUG_MAP[item.ninjaType] || 'currency';
   return `https://poe.ninja/${activeGame}/economy/${leagueSlug}/${catSlug}?name=${encodeURIComponent(item.nameEn)}`;
 }
-

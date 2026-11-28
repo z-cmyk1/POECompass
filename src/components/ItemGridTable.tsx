@@ -8,6 +8,8 @@ import {
   ArrowDown,
   ArrowUpDown,
   ShoppingCart,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { PoEItem, PoECategory, GameVersion } from '../types';
 import { translations } from '../i18n';
@@ -54,6 +56,11 @@ function buildSparklinePath(data: number[], width = 60, height = 22): string {
     .join(' ');
 }
 
+function simplifyItemName(name: string): string {
+  if (!name) return '';
+  return name.replace(/\s*[\(（][A-Za-z0-9\s·_'/+&-]+[\)）]/g, '').trim() || name;
+}
+
 export const ItemGridTable: React.FC<ItemGridTableProps> = ({
   items,
   categories,
@@ -75,11 +82,25 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
     item: PoEItem;
     rect: DOMRect;
   } | null>(null);
+  const [isMobileOrLandscape, setIsMobileOrLandscape] = useState(false);
+  const [categoriesExpanded, setCategoriesExpanded] = useState(false);
+
+  useEffect(() => {
+    const update = () => {
+      const isMobile = window.innerWidth < 768;
+      const isLandscape = window.innerHeight < 550 && window.innerWidth < 1024;
+      setIsMobileOrLandscape(isMobile || isLandscape);
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
 
   useEffect(() => {
     setSelectedCategory('All');
     setVisibleCount(60);
     setHoveredTooltip(null);
+    setCategoriesExpanded(false);
   }, [game]);
 
   useEffect(() => {
@@ -134,9 +155,9 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
   return (
     <div className="bg-slate-900/90 border border-slate-800 rounded-xl shadow-xl overflow-hidden">
       {/* Table Header & Search */}
-      <div className="p-4 sm:p-5 border-b border-slate-800 space-y-4">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="relative w-full md:w-96">
+      <div className="p-3.5 sm:p-5 border-b border-slate-800 space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <div className="relative w-full sm:w-80 md:w-96">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
@@ -149,7 +170,7 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
               className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-9 pr-4 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
             />
           </div>
-          <div className="text-xs text-slate-400">
+          <div className="text-xs text-slate-400 shrink-0">
             {lang === 'zh'
               ? `共匹配 ${filteredItems.length} 个实时道具`
               : `Showing ${displayedItems.length} of ${filteredItems.length} items`}
@@ -157,13 +178,13 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
         </div>
 
         {/* Category Filter Grid with real icons */}
-        <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 pb-1">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             onClick={() => {
               setSelectedCategory('All');
               setVisibleCount(60);
             }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-colors cursor-pointer shrink-0 ${
               selectedCategory === 'All'
                 ? 'bg-amber-500 text-slate-950 font-semibold shadow-md shadow-amber-500/20'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
@@ -172,48 +193,78 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
             {t.all} ({items.length})
           </button>
 
-          {categories.map((cat) => (
+          {categories.map((cat, idx) => {
+            const isVisibleOnCollapsedMobile = idx < 5 || selectedCategory === cat.id;
+            return (
+              <button
+                key={cat.id}
+                onClick={() => {
+                  setSelectedCategory(cat.id);
+                  setVisibleCount(60);
+                }}
+                className={`${
+                  categoriesExpanded || isVisibleOnCollapsedMobile ? 'flex' : 'hidden sm:flex'
+                } items-center space-x-1 sm:space-x-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+                  selectedCategory === cat.id
+                    ? 'bg-amber-500 text-slate-950 font-semibold shadow-md shadow-amber-500/20'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                }`}
+              >
+                {cat.icon && (
+                  <img
+                    src={getPoedbIconUrl(cat.icon)}
+                    alt={cat.nameZh}
+                    className="w-3.5 h-3.5 sm:w-4 sm:h-4 object-contain shrink-0"
+                  />
+                )}
+                <span>{lang === 'zh' ? cat.nameZh : cat.nameEn}</span>
+                <span className="opacity-70 text-[10px]">({cat.count})</span>
+              </button>
+            );
+          })}
+
+          {(categoriesExpanded ||
+            categories.some((c, i) => i >= 5 && c.id !== selectedCategory)) && (
             <button
-              key={cat.id}
-              onClick={() => {
-                setSelectedCategory(cat.id);
-                setVisibleCount(60);
-              }}
-              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                selectedCategory === cat.id
-                  ? 'bg-amber-500 text-slate-950 font-semibold shadow-md shadow-amber-500/20'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
-              }`}
+              type="button"
+              onClick={() => setCategoriesExpanded((prev) => !prev)}
+              className="sm:hidden flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-800/80 border border-slate-700 text-amber-300 hover:bg-slate-700 transition-colors cursor-pointer shrink-0"
             >
-              {cat.icon && (
-                <img
-                  src={getPoedbIconUrl(cat.icon)}
-                  alt={cat.nameZh}
-                  className="w-4 h-4 object-contain"
-                />
+              {categoriesExpanded ? (
+                <>
+                  <span>{lang === 'zh' ? '收起' : 'Less'}</span>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </>
+              ) : (
+                <>
+                  <span>
+                    {lang === 'zh'
+                      ? `更多 (+${categories.filter((c, i) => i >= 5 && c.id !== selectedCategory).length})`
+                      : `More (+${categories.filter((c, i) => i >= 5 && c.id !== selectedCategory).length})`}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </>
               )}
-              <span>{lang === 'zh' ? cat.nameZh : cat.nameEn}</span>
-              <span className="opacity-70 text-[10px]">({cat.count})</span>
             </button>
-          ))}
+          )}
         </div>
       </div>
 
       {/* Items Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+      <div className="overflow-x-auto min-w-0">
+        <table className="w-full text-left border-collapse table-fixed">
           <thead>
             <tr className="bg-slate-950/60 border-b border-slate-800 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              <th className="py-3 px-4">{t.itemName}</th>
-              <th className="py-3 px-4">{t.category}</th>
-              <th className="py-3 px-4">
+              <th className="py-2.5 sm:py-3 px-2.5 sm:px-4 text-left w-[44%] md:w-[32%] lg:w-[28%]">{t.itemName}</th>
+              <th className="hidden md:table-cell py-2.5 sm:py-3 px-2 sm:px-4 text-center md:w-[17%] lg:w-[14%]">{t.category}</th>
+              <th className="py-2.5 sm:py-3 px-1.5 sm:px-4 text-center w-[22%] md:w-[18%] lg:w-[15%]">
                 <button
                   type="button"
                   onClick={() => {
                     setSortMode('rate-desc');
                     setVisibleCount(60);
                   }}
-                  className={`inline-flex items-center space-x-1 transition-colors cursor-pointer ${
+                  className={`inline-flex items-center justify-center space-x-1 w-full transition-colors cursor-pointer ${
                     sortMode === 'rate-desc' ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -223,7 +274,7 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                   />
                 </button>
               </th>
-              <th className="py-3 px-4 text-center">
+              <th className="py-2.5 sm:py-3 px-1.5 sm:px-4 text-center w-[20%] md:w-[17%] lg:w-[14%]">
                 <button
                   type="button"
                   onClick={handleToggleTrendSort}
@@ -232,7 +283,7 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                       ? '点击按7日涨幅从高到低排序，再次点击复原'
                       : 'Click to sort by 7D trend high-to-low, click again to reset'
                   }
-                  className={`inline-flex items-center space-x-1 transition-colors cursor-pointer ${
+                  className={`inline-flex items-center justify-center space-x-1 w-full transition-colors cursor-pointer ${
                     sortMode === 'trend-desc' ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -244,8 +295,8 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                   )}
                 </button>
               </th>
-              <th className="py-3 px-4 text-right">{t.volume}</th>
-              <th className="py-3 px-4 text-right">{t.actions}</th>
+              <th className="hidden lg:table-cell py-2.5 sm:py-3 px-2 sm:px-4 text-center lg:w-[15%]">{t.volume}</th>
+              <th className="py-2.5 sm:py-3 px-2 sm:px-4 text-right w-[14%] md:w-[16%] lg:w-[14%]">{t.actions}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60 text-sm">
@@ -273,6 +324,10 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                 const isPositive = item.changePercent >= 0;
                 const displayName = lang === 'zh' ? item.nameZh : item.nameEn;
                 const secondaryName = lang === 'zh' ? item.nameEn : item.nameZh;
+                const cleanDisplayName =
+                  isMobileOrLandscape && lang === 'zh' ? simplifyItemName(displayName) : displayName;
+                const cleanSecondaryName =
+                  isMobileOrLandscape && lang === 'zh' ? simplifyItemName(secondaryName) : secondaryName;
                 const sparkPath = buildSparklinePath(item.sparklineData);
                 const ninjaUrl = getNinjaExternalUrl(item, selectedLeague, game);
                 const tradeUrl = buildPoENinjaTradeUrl(item, selectedLeague);
@@ -281,15 +336,21 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
 
                 return (
                   <tr key={item.id} className="hover:bg-slate-800/40 transition-colors group">
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center space-x-3">
+                    <td className="py-2.5 px-2.5 sm:px-4">
+                      <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
                         <div
                           onMouseEnter={(e) => {
                             const rect = e.currentTarget.getBoundingClientRect();
                             setHoveredTooltip({ item, rect });
                           }}
                           onMouseLeave={() => setHoveredTooltip(null)}
-                          className="w-10 h-10 rounded-md bg-slate-950 border border-amber-500/30 flex items-center justify-center p-1 shrink-0 overflow-hidden shadow-md shadow-amber-500/5 hover:border-amber-400 hover:scale-105 hover:shadow-amber-500/20 transition-all cursor-help"
+                          onClick={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setHoveredTooltip((prev) =>
+                              prev?.item.id === item.id ? null : { item, rect }
+                            );
+                          }}
+                          className="w-8 h-8 sm:w-10 sm:h-10 rounded-md bg-slate-950 border border-amber-500/30 flex items-center justify-center p-1 shrink-0 overflow-hidden shadow-md shadow-amber-500/5 hover:border-amber-400 hover:scale-105 hover:shadow-amber-500/20 transition-all cursor-help"
                         >
                           {item.icon && (
                             <img
@@ -300,32 +361,36 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                             />
                           )}
                         </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center space-x-1.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center space-x-1.5 flex-wrap">
                             <button
                               onClick={() => onSelectItemForChart(item)}
-                              className="font-semibold text-amber-200 group-hover:text-amber-300 transition-colors text-left truncate block cursor-pointer"
+                              className="font-semibold text-amber-200 group-hover:text-amber-300 transition-colors text-left truncate block cursor-pointer text-xs sm:text-sm max-w-full"
+                              title={displayName}
                             >
-                              {displayName}
+                              {cleanDisplayName}
                             </button>
                             {item.links && item.links >= 5 && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-mono shrink-0">
+                              <span className="hidden sm:inline-block px-1.5 py-0.2 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-mono shrink-0">
                                 {item.links}L
                               </span>
                             )}
                             {item.variant && (
-                              <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-mono shrink-0">
+                              <span className="hidden sm:inline-block px-1.5 py-0.2 rounded bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-mono shrink-0">
                                 {item.variant}
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate flex items-center space-x-2">
-                            <span>{secondaryName !== displayName ? secondaryName : item.baseType || item.ninjaType}</span>
+                          <div className="text-[11px] text-slate-500 truncate flex items-center space-x-1.5 flex-wrap gap-y-0.5">
+                            <span className="md:hidden inline-block px-1.5 py-0.2 rounded text-[10px] bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
+                              {lang === 'zh' ? item.categoryZh : item.categoryEn}
+                            </span>
+                            <span className="truncate">{cleanSecondaryName !== cleanDisplayName ? cleanSecondaryName : item.baseType || item.ninjaType}</span>
                             <a
                               href={ninjaUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center text-slate-400 hover:text-amber-400 transition-colors"
+                              className="inline-flex items-center text-slate-400 hover:text-amber-400 transition-colors shrink-0"
                               title="poe.ninja"
                             >
                               <span className="border border-slate-700 rounded px-1 text-[10px] inline-flex items-center">
@@ -337,16 +402,16 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                       </div>
                     </td>
 
-                    <td className="py-2.5 px-4">
+                    <td className="hidden md:table-cell py-2.5 px-3 sm:px-4 text-center">
                       <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700 whitespace-nowrap">
                         {lang === 'zh' ? item.categoryZh : item.categoryEn}
                       </span>
                     </td>
 
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center space-x-1.5 font-mono text-xs whitespace-nowrap">
+                    <td className="py-2.5 px-2 sm:px-4 text-center">
+                      <div className="inline-flex items-center space-x-1 sm:space-x-1.5 font-mono text-xs whitespace-nowrap">
                         <span
-                          className={`font-bold text-sm ${
+                          className={`font-bold text-xs sm:text-sm ${
                             item.displayUnit === 'divine'
                               ? 'text-amber-300'
                               : item.displayUnit === 'exalted'
@@ -368,9 +433,9 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                           }
                           alt={item.displayUnit}
                           loading="lazy"
-                          className="w-5 h-5 object-contain"
+                          className="w-4 h-4 sm:w-5 sm:h-5 object-contain shrink-0"
                         />
-                        <span className="text-slate-400">
+                        <span className="text-slate-400 text-[11px] sm:text-xs">
                           {item.displayUnit === 'divine'
                             ? lang === 'zh'
                               ? '神圣'
@@ -380,16 +445,21 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                               ? '崇高'
                               : 'ex'
                             : lang === 'zh'
-                            ? '混沌'
-                            : 'c'}
+                              ? '混沌'
+                              : 'c'}
                         </span>
+                      </div>
+                      <div className="lg:hidden text-[10px] text-slate-500 font-mono mt-0.5 text-center">
+                        {item.ninjaSource === 'exchange'
+                          ? `${lang === 'zh' ? '量' : 'Vol'}: ${item.volume >= 1000 ? `${(item.volume / 1000).toFixed(1)}k` : item.volume}`
+                          : `${lang === 'zh' ? '挂单' : 'Listed'}: ${item.volume}`}
                       </div>
                     </td>
 
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center justify-center space-x-2">
+                    <td className="py-2.5 px-2 sm:px-4 text-center">
+                      <div className="inline-flex items-center justify-center space-x-1.5">
                         {sparkPath && (
-                          <svg width="60" height="22" className="shrink-0 overflow-visible">
+                          <svg width="48" height="20" className="hidden sm:inline-block shrink-0 overflow-visible">
                             <path
                               d={sparkPath}
                               fill="none"
@@ -401,7 +471,7 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                           </svg>
                         )}
                         <span
-                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] sm:text-xs font-semibold whitespace-nowrap ${
                             isPositive ? 'text-emerald-400 bg-emerald-500/10' : 'text-red-400 bg-red-500/10'
                           }`}
                         >
@@ -416,9 +486,9 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                       </div>
                     </td>
 
-                    <td className="py-2.5 px-4 text-right font-mono text-xs text-slate-300 whitespace-nowrap">
+                    <td className="hidden lg:table-cell py-2.5 px-3 sm:px-4 text-center font-mono text-xs text-slate-300 whitespace-nowrap">
                       {item.ninjaSource === 'exchange' ? (
-                        <div className="flex flex-col items-end">
+                        <div className="flex flex-col items-center">
                           <div className="inline-flex items-center space-x-1.5">
                             <span className="text-[10px] font-sans px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-300 border border-sky-500/30">
                               {lang === 'zh' ? '交易量' : 'Vol'}
@@ -434,14 +504,14 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                             />
                           </div>
                           {unitPriceForVol > 0 && item.volume > 0 && (
-                            <span className="text-[10px] text-slate-500 mt-0.5">
+                            <span className="text-[10px] text-slate-500 mt-0.5 text-center">
                               ≈ {Math.max(1, Math.round(item.volume / unitPriceForVol)).toLocaleString()}{' '}
                               {lang === 'zh' ? '个' : 'units'}
                             </span>
                           )}
                         </div>
                       ) : (
-                        <div className="flex flex-col items-end">
+                        <div className="flex flex-col items-center">
                           <div className="inline-flex items-center space-x-1.5">
                             <span className="text-[10px] font-sans px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/30">
                               {lang === 'zh' ? '挂单' : 'Listed'}
@@ -458,14 +528,14 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                               />
                             )}
                           </div>
-                          <span className="text-[10px] text-slate-500 mt-0.5">
+                          <span className="text-[10px] text-slate-500 mt-0.5 text-center">
                             {lang === 'zh' ? '市集在售件数' : 'Stash listings'}
                           </span>
                         </div>
                       )}
                     </td>
 
-                    <td className="py-2.5 px-4 text-right space-x-1 whitespace-nowrap">
+                    <td className="py-2.5 px-2.5 sm:px-4 text-right space-x-1 whitespace-nowrap">
                       {tradeUrl && (
                         <a
                           href={tradeUrl}
@@ -476,10 +546,10 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                               ? '前往官方市集搜索购买'
                               : 'Buy on Official PoE Trade'
                           }
-                          className="px-2.5 py-1.5 bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 rounded-lg transition-colors border border-emerald-500/40 inline-flex items-center justify-center space-x-1 text-xs font-semibold cursor-pointer align-middle"
+                          className="hidden sm:inline-flex p-1.5 sm:px-2.5 sm:py-1.5 bg-emerald-500/15 hover:bg-emerald-500 text-emerald-300 hover:text-slate-950 rounded-lg transition-colors border border-emerald-500/40 items-center justify-center space-x-1 text-xs font-semibold cursor-pointer align-middle"
                         >
                           <ShoppingCart className="w-3.5 h-3.5" />
-                          <span>{lang === 'zh' ? '购买' : 'Buy'}</span>
+                          <span className="hidden sm:inline">{lang === 'zh' ? '购买' : 'Buy'}</span>
                         </a>
                       )}
                       <button
@@ -491,7 +561,7 @@ export const ItemGridTable: React.FC<ItemGridTableProps> = ({
                         }
                         className="p-1.5 bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-amber-400 rounded-lg transition-colors border border-slate-700 inline-flex items-center justify-center cursor-pointer align-middle"
                       >
-                        <BarChart2 className="w-4 h-4" />
+                        <BarChart2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       </button>
                     </td>
                   </tr>

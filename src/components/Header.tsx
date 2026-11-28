@@ -145,15 +145,15 @@ export const Header: React.FC<HeaderProps> = ({
     <>
       {/* Sticky single-row top bar */}
       <header className="bg-slate-950/90 border-b border-slate-800/90 sticky top-0 z-50 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-4 xl:gap-6 h-14 sm:h-16">
+        <div className="w-full max-w-[1920px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10">
+          <div className="flex items-center justify-between gap-3 sm:gap-4 xl:gap-6 h-13 sm:h-16">
             {/* Zone 1: Brand lockup (single-line) */}
             <button
               type="button"
               onClick={() => setActiveTab('market')}
-              className="flex items-center gap-2.5 min-w-0 shrink-0 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 rounded-lg"
+              className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 rounded-lg"
             >
-              <div className="w-9 h-9 rounded-lg bg-slate-900 flex items-center justify-center border border-amber-500/35 p-1 shrink-0 overflow-hidden group-hover:border-amber-400/60 transition-colors">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-900 flex items-center justify-center border border-amber-500/35 p-1 shrink-0 overflow-hidden group-hover:border-amber-400/60 transition-colors">
                 {logoSrc && (
                   <img
                     src={logoSrc}
@@ -182,8 +182,8 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Non-sticky responsive utility strip for mobile (< md) */}
       <div className="md:hidden bg-slate-900/75 border-b border-slate-800/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2 py-2.5">
+        <div className="w-full max-w-[1920px] mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2 py-2">
             {renderGameSwitch()}
             {renderLeagueSelect(true)}
           </div>
@@ -192,4 +192,3 @@ export const Header: React.FC<HeaderProps> = ({
     </>
   );
 };
-

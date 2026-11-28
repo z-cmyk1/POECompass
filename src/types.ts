@@ -128,4 +128,3 @@ export interface LeagueInfo {
   nameEn: string;
   nameZh: string;
 }
-

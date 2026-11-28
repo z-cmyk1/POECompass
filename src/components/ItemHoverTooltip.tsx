@@ -110,6 +110,11 @@ function buildMiniSparkPath(data: number[], width = 76, height = 22): string {
     .join(' ');
 }
 
+function simplifyItemName(name: string): string {
+  if (!name) return '';
+  return name.replace(/\s*[\(（][A-Za-z0-9\s·_'/+&-]+[\)）]/g, '').trim() || name;
+}
+
 export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
   item,
   anchorRect,
@@ -225,15 +230,23 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     lang === 'zh' && extra?.flavourText ? extra.flavourText : details?.flavourText;
 
   // Smart fixed positioning within viewport
-  const cardWidth = 376;
-  const approxHeight = 380;
-  const gap = 12;
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const isMobileOrLandscape = vw < 768 || (vh < 550 && vw < 1024);
+  const cardWidth = isMobileOrLandscape ? Math.min(285, vw - 20) : Math.min(376, Math.max(280, vw - 24));
+  const approxHeight = isMobileOrLandscape ? Math.min(320, vh - 20) : Math.min(380, vh - 32);
+  const gap = isMobileOrLandscape ? 6 : 10;
+
+  const titleToDisplay = isMobileOrLandscape && lang === 'zh' ? simplifyItemName(displayName) : displayName;
+  const secondaryTitleToDisplay =
+    isMobileOrLandscape && lang === 'zh' ? simplifyItemName(secondaryName) : secondaryName;
 
   let left = anchorRect.right + gap;
   if (left + cardWidth > vw - 12) {
     left = Math.max(12, anchorRect.left - cardWidth - gap);
+  }
+  if (left + cardWidth > vw - 12) {
+    left = Math.max(12, (vw - cardWidth) / 2);
   }
   let top = anchorRect.top - 16;
   if (top + approxHeight > vh - 12) {
@@ -265,40 +278,45 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
 
   return createPortal(
     <div
-      style={{ left: `${left}px`, top: `${top}px`, width: `${cardWidth}px` }}
-      className={`fixed z-[9999] max-w-[92vw] pointer-events-none rounded-lg bg-[#0b0c10]/95 backdrop-blur-md border ${theme.border} overflow-hidden text-xs transition-opacity duration-100`}
+      style={{
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${cardWidth}px`,
+        maxHeight: isMobileOrLandscape ? 'calc(100vh - 16px)' : 'calc(100vh - 24px)',
+      }}
+      className={`fixed z-[9999] max-w-[94vw] pointer-events-none rounded-lg bg-[#0b0c10]/95 backdrop-blur-md border ${theme.border} overflow-y-auto no-scrollbar text-xs transition-opacity duration-100 shadow-2xl`}
     >
       {/* PoE Item Header */}
-      <div className={`px-3.5 py-2.5 flex items-center space-x-3 ${theme.headerBg}`}>
-        <div className="w-11 h-11 rounded bg-black/60 border border-white/15 p-1 flex items-center justify-center shrink-0">
+      <div className={`px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex items-center space-x-2.5 sm:space-x-3 ${theme.headerBg}`}>
+        <div className="w-8 h-8 sm:w-11 sm:h-11 rounded bg-black/60 border border-white/15 p-0.5 sm:p-1 flex items-center justify-center shrink-0">
           {item.icon && (
             <img
               src={getPoedbIconUrl(item.icon)}
-              alt={displayName}
+              alt={titleToDisplay}
               className="max-w-full max-h-full object-contain drop-shadow"
             />
           )}
         </div>
         <div className="min-w-0 flex-1 text-center">
-          <div className={`font-bold text-sm leading-snug truncate ${theme.titleColor}`}>
-            {displayName}
+          <div className={`font-bold text-xs sm:text-sm leading-snug truncate ${theme.titleColor}`}>
+            {titleToDisplay}
           </div>
-          {(displayBaseType || secondaryName !== displayName) && (
-            <div className={`text-[11px] truncate ${theme.subColor}`}>
-              {displayBaseType || secondaryName}
+          {(displayBaseType || secondaryTitleToDisplay !== titleToDisplay) && (
+            <div className={`text-[10px] sm:text-[11px] truncate ${theme.subColor}`}>
+              {displayBaseType || secondaryTitleToDisplay}
             </div>
           )}
-          <div className="flex items-center justify-center gap-1.5 mt-1 flex-wrap">
-            <span className={`px-1.5 py-0.5 rounded border text-[10px] ${theme.badgeBg}`}>
+          <div className="flex items-center justify-center gap-1 sm:gap-1.5 mt-0.5 sm:mt-1 flex-wrap">
+            <span className={`px-1.5 py-0.5 rounded border text-[9px] sm:text-[10px] ${theme.badgeBg}`}>
               {lang === 'zh' ? item.categoryZh : item.categoryEn}
             </span>
             {displayVariant && (
-              <span className="px-1.5 py-0.5 rounded bg-black/40 border border-white/15 text-slate-300 text-[10px] font-mono">
+              <span className="px-1.5 py-0.5 rounded bg-black/40 border border-white/15 text-slate-300 text-[9px] sm:text-[10px] font-mono">
                 {displayVariant}
               </span>
             )}
             {displayMutateds.length > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold">
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[9px] sm:text-[10px] font-semibold">
                 {lang === 'zh' ? '秽生' : 'Foulborn'}
               </span>
             )}
@@ -307,7 +325,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
       </div>
 
       {/* PoE Item Body */}
-      <div className="px-4 py-3 text-center space-y-1">
+      <div className="px-2.5 py-2 sm:px-4 sm:py-3 text-center space-y-1">
         {/* Item Properties */}
         {hasProps && (
           <div className="space-y-0.5 text-[11px]">
@@ -450,7 +468,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
 
         {/* poe.ninja Live Market Snapshot Footer */}
         <Separator />
-        <div className="bg-slate-950/80 border border-slate-800/90 rounded-md p-2.5 text-left space-y-2">
+        <div className="bg-slate-950/80 border border-slate-800/90 rounded-md p-2 sm:p-2.5 text-left space-y-1.5 sm:space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {selectedLeague}
@@ -567,4 +585,3 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     document.body
   );
 };
-
