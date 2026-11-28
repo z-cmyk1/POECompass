@@ -15,6 +15,7 @@ import { translations } from '../i18n';
 import { getPoedbIconUrl } from '../utils/icon';
 import { buildPoENinjaTradeUrl } from '../utils/trade';
 import { getNinjaExternalUrl } from '../utils/ninja';
+import { historyDetailCache, shouldRevalidateDetail } from '../utils/detailCache';
 
 interface PriceChartModalProps {
   item: PoEItem | null;
@@ -22,6 +23,7 @@ interface PriceChartModalProps {
   selectedLeague: string;
   onClose: () => void;
   lang: 'en' | 'zh';
+  marketUpdatedAt?: string;
 }
 
 function simplifyItemName(name: string): string {
@@ -35,6 +37,7 @@ export const PriceChartModal: React.FC<PriceChartModalProps> = ({
   selectedLeague,
   onClose,
   lang,
+  marketUpdatedAt,
 }) => {
   const t = translations[lang];
   const [historyData, setHistoryData] = useState<ItemHistoryResponse | null>(null);
@@ -56,22 +59,66 @@ export const PriceChartModal: React.FC<PriceChartModalProps> = ({
 
   useEffect(() => {
     if (!item) return;
-    setLoadingHistory(true);
-    setHistoryData(null);
+
+    const cacheKey = `${activeGame}::${selectedLeague}::${item.id}`;
+    const checkIntervalMs = activeGame === 'poe2' ? 5 * 60 * 1000 : 10 * 60 * 1000;
+    const cached = historyDetailCache.get(cacheKey);
+
+    if (cached) {
+      setHistoryData(cached.data);
+      setLoadingHistory(false);
+      if (!shouldRevalidateDetail(cached, marketUpdatedAt, checkIntervalMs)) {
+        return;
+      }
+    } else {
+      setLoadingHistory(true);
+      setHistoryData(null);
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    const headers: Record<string, string> = {};
+    if (cached?.etag) {
+      headers['If-None-Match'] = cached.etag;
+    }
 
     fetch(
-      `/api/items/${encodeURIComponent(item.id)}/history?game=${activeGame}&league=${encodeURIComponent(selectedLeague)}`
+      `/api/items/${encodeURIComponent(item.id)}/history?game=${activeGame}&league=${encodeURIComponent(selectedLeague)}`,
+      { headers, signal: controller.signal }
     )
-      .then((res) => res.json())
-      .then((data) => {
+      .then(async (res) => {
+        if (res.status === 304) {
+          if (!cancelled) {
+            historyDetailCache.touch(cacheKey, marketUpdatedAt);
+          }
+          return;
+        }
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const etag = res.headers.get('etag') || undefined;
+        const data: ItemHistoryResponse = await res.json();
+        if (cancelled) return;
+        historyDetailCache.set(cacheKey, {
+          data,
+          etag,
+          marketUpdatedAt,
+          checkedAt: Date.now(),
+        });
         setHistoryData(data);
         setLoadingHistory(false);
       })
       .catch((err) => {
+        if (err?.name === 'AbortError') return;
         console.error('Failed to fetch poe.ninja item history:', err);
-        setLoadingHistory(false);
+        if (!cancelled) setLoadingHistory(false);
       });
-  }, [item, activeGame, selectedLeague]);
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [item, activeGame, selectedLeague, marketUpdatedAt]);
 
   useEffect(() => {
     if (!item) return;
@@ -334,3 +381,4 @@ export const PriceChartModal: React.FC<PriceChartModalProps> = ({
     </div>
   );
 };
+
