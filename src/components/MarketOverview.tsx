@@ -1,5 +1,5 @@
-import React from 'react';
-import { TrendingUp, TrendingDown, ShieldCheck, RefreshCw } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { TrendingUp, TrendingDown, ShieldCheck, RefreshCw, Clock } from 'lucide-react';
 import { GameVersion, MarketSummary } from '../types';
 import { translations } from '../i18n';
 import { getPoedbIconUrl } from '../utils/icon';
@@ -15,6 +15,45 @@ interface MarketOverviewProps {
   onSync: () => void;
 }
 
+interface NextLeagueSchedule {
+  titleZh: string;
+  titleEn: string;
+  dateNoteZh: string;
+  dateNoteEn: string;
+  targetMs: number;
+}
+
+const NEXT_LEAGUE_BY_GAME: Record<GameVersion, NextLeagueSchedule> = {
+  poe2: {
+    titleZh: '1.0 瓦尔克拉斯的征服者',
+    titleEn: '1.0 Conquerors of Wraeclast',
+    dateNoteZh: '12月11日 (PST) · 预计开服',
+    dateNoteEn: 'Dec 11 (PST) · Est. Launch',
+    targetMs: Date.parse('2026-12-11T21:00:00Z'),
+  },
+  poe1: {
+    titleZh: '3.31 下赛季',
+    titleEn: '3.31 Next League',
+    dateNoteZh: '预计 2027年3月下旬',
+    dateNoteEn: 'Est. Late Mar 2027',
+    targetMs: Date.parse('2027-03-26T20:00:00Z'),
+  },
+};
+
+function formatCountdownParts(diffMs: number) {
+  const totalSec = Math.max(0, Math.floor(diffMs / 1000));
+  const days = Math.floor(totalSec / 86400);
+  const hours = Math.floor((totalSec % 86400) / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+  return {
+    days,
+    hours: String(hours).padStart(2, '0'),
+    minutes: String(minutes).padStart(2, '0'),
+    seconds: String(seconds).padStart(2, '0'),
+  };
+}
+
 export const MarketOverview: React.FC<MarketOverviewProps> = ({
   lang,
   game,
@@ -27,6 +66,19 @@ export const MarketOverview: React.FC<MarketOverviewProps> = ({
 }) => {
   const t = translations[lang];
   const isPoe2 = (summary?.game || game) === 'poe2';
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const schedule = NEXT_LEAGUE_BY_GAME[game];
+  const remainingMs = schedule.targetMs - nowMs;
+  const countdown = formatCountdownParts(remainingMs);
+  const isLive = remainingMs <= 0;
 
   if (loading && !summary) {
     return (
@@ -40,12 +92,12 @@ export const MarketOverview: React.FC<MarketOverviewProps> = ({
 
   return (
     <div className="space-y-4 mb-6">
-      {/* poe.ninja sync banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/90 border border-amber-500/30 rounded-xl p-3.5 sm:p-4 shadow-lg">
+      {/* poe.ninja sync + next league countdown banner */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-900/90 border border-amber-500/30 rounded-xl p-3.5 sm:p-4 shadow-lg">
         <div className="flex items-center space-x-3 min-w-0">
-          <div className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+          <div className={`w-3 h-3 rounded-full animate-pulse shrink-0 ${isPoe2 ? 'bg-cyan-400' : 'bg-emerald-500'}`} />
           <div className="min-w-0">
-            <span className="text-sm font-bold text-amber-300">
+            <span className={`text-sm font-bold ${isPoe2 ? 'text-cyan-300' : 'text-amber-300'}`}>
               {isPoe2 ? 'PoE 2' : 'PoE 1'}
             </span>
             <p className="text-xs text-slate-400 truncate">
@@ -55,14 +107,62 @@ export const MarketOverview: React.FC<MarketOverviewProps> = ({
             </p>
           </div>
         </div>
-        <button
-          onClick={onSync}
-          disabled={syncing}
-          className="w-full sm:w-auto px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs transition-colors shadow-md shadow-amber-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer shrink-0"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-          <span>{syncing ? t.syncing : t.syncBtn}</span>
-        </button>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 shrink-0">
+          {/* New League Countdown */}
+          <div
+            title={lang === 'zh' ? schedule.dateNoteZh : schedule.dateNoteEn}
+            className={`flex items-center justify-between sm:justify-start gap-2.5 px-3 py-2 rounded-lg border ${
+              isPoe2
+                ? 'bg-cyan-950/35 border-cyan-500/30'
+                : 'bg-amber-950/25 border-amber-500/25'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Clock className={`w-3.5 h-3.5 shrink-0 ${isPoe2 ? 'text-cyan-400' : 'text-amber-400'}`} />
+              <div className="min-w-0 leading-tight">
+                <div className="text-[11px] font-semibold text-slate-200 truncate">
+                  {lang === 'zh'
+                    ? `新赛季 · ${schedule.titleZh}`
+                    : `Next · ${schedule.titleEn}`}
+                </div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  {lang === 'zh' ? schedule.dateNoteZh : schedule.dateNoteEn}
+                </div>
+              </div>
+            </div>
+
+            {isLive ? (
+              <span className="text-xs font-bold text-emerald-400 shrink-0">
+                {lang === 'zh' ? '新赛季已开启' : 'League Live'}
+              </span>
+            ) : (
+              <div className="flex items-center gap-1 font-mono tabular-nums text-xs shrink-0">
+                <span className={`px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-800 font-bold ${isPoe2 ? 'text-cyan-300' : 'text-amber-300'}`}>
+                  {countdown.days}{lang === 'zh' ? '天' : 'd'}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-800 text-slate-100 font-semibold">
+                  {countdown.hours}{lang === 'zh' ? '时' : 'h'}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-800 text-slate-100 font-semibold">
+                  {countdown.minutes}{lang === 'zh' ? '分' : 'm'}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-800 text-slate-400 font-semibold">
+                  {countdown.seconds}{lang === 'zh' ? '秒' : 's'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <button
+            onClick={onSync}
+            disabled={syncing}
+            className="w-full sm:w-auto px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs transition-colors shadow-md shadow-amber-500/20 flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            <span>{syncing ? t.syncing : t.syncBtn}</span>
+          </button>
+        </div>
       </div>
 
       {syncMessage && (
@@ -230,3 +330,4 @@ export const MarketOverview: React.FC<MarketOverviewProps> = ({
     </div>
   );
 };
+
