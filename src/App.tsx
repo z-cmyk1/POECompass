@@ -7,8 +7,8 @@ import { PoEItem, PoECategory, MarketSummary, GameVersion } from './types';
 
 export default function App() {
   const [activeTab] = useState('market');
-  const [game, setGame] = useState<GameVersion>('poe1');
-  const [selectedLeague, setSelectedLeague] = useState('Covens');
+  const [game, setGame] = useState<GameVersion>('poe2');
+  const [selectedLeague, setSelectedLeague] = useState('Runes of Aldur');
   const [lang, setLang] = useState<'en' | 'zh'>('zh');
   const [allItems, setAllItems] = useState<PoEItem[]>([]);
   const [categories, setCategories] = useState<PoECategory[]>([]);
@@ -133,6 +133,7 @@ export default function App() {
             divineIcon={summary?.divineIcon}
             chaosIcon={summary?.chaosIcon}
             exaltedIcon={summary?.exaltedIcon}
+            marketUpdatedAt={summary?.lastUpdated}
           />
         </div>
       </main>
@@ -196,8 +197,10 @@ export default function App() {
           selectedLeague={selectedLeague}
           onClose={() => setSelectedItemForChart(null)}
           lang={lang}
+          marketUpdatedAt={summary?.lastUpdated}
         />
       )}
     </div>
   );
 }
+
