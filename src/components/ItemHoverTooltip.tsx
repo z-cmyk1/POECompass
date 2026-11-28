@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 import { PoEItem, ItemTooltipExtra, GameVersion } from '../types';
 import { getPoedbIconUrl } from '../utils/icon';
+import { tooltipDetailCache, shouldRevalidateDetail } from '../utils/detailCache';
 
 interface ItemHoverTooltipProps {
   item: PoEItem | null;
@@ -12,9 +14,12 @@ interface ItemHoverTooltipProps {
   divineIconSrc?: string;
   chaosIconSrc?: string;
   exaltedIconSrc?: string;
+  interactive?: boolean;
+  onClose?: () => void;
+  marketUpdatedAt?: string;
 }
 
-const clientTooltipCache = new Map<string, ItemTooltipExtra>();
+const TOOLTIP_REVALIDATE_INTERVAL_MS = 30 * 60 * 1000;
 
 type ThemeStyle = {
   border: string;
@@ -124,6 +129,9 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
   divineIconSrc,
   chaosIconSrc,
   exaltedIconSrc,
+  interactive = false,
+  onClose,
+  marketUpdatedAt,
 }) => {
   const [extra, setExtra] = useState<ItemTooltipExtra | null>(null);
   const [loadingExtra, setLoadingExtra] = useState(false);
@@ -131,6 +139,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
   useEffect(() => {
     if (!item) {
       setExtra(null);
+      setLoadingExtra(false);
       return;
     }
 
@@ -150,22 +159,43 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
 
     const activeGame = item.game || game;
     const cacheKey = `${activeGame}::${lang}::${item.id}`;
-    const cached = clientTooltipCache.get(cacheKey);
+    const cached = tooltipDetailCache.get(cacheKey);
+
     if (cached) {
-      setExtra(cached);
+      setExtra(cached.data);
       setLoadingExtra(false);
-      return;
+      if (!shouldRevalidateDetail(cached, marketUpdatedAt, TOOLTIP_REVALIDATE_INTERVAL_MS)) {
+        return;
+      }
+    } else {
+      setLoadingExtra(true);
+      setExtra(null);
     }
 
+    const controller = new AbortController();
     let cancelled = false;
-    setLoadingExtra(true);
-    setExtra(null);
+
+    const headers: Record<string, string> = {};
+    if (cached?.etag) {
+      headers['If-None-Match'] = cached.etag;
+    }
 
     fetch(
-      `/api/items/${encodeURIComponent(item.id)}/tooltip?game=${activeGame}&league=${encodeURIComponent(selectedLeague)}&lang=${lang}`
+      `/api/items/${encodeURIComponent(item.id)}/tooltip?game=${activeGame}&league=${encodeURIComponent(selectedLeague)}&lang=${lang}`,
+      { headers, signal: controller.signal }
     )
-      .then((res) => res.json())
-      .then((data: ItemTooltipExtra) => {
+      .then(async (res) => {
+        if (res.status === 304) {
+          if (!cancelled) {
+            tooltipDetailCache.touch(cacheKey, marketUpdatedAt);
+          }
+          return;
+        }
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const etag = res.headers.get('etag') || undefined;
+        const data: ItemTooltipExtra = await res.json();
         if (cancelled) return;
         const normalized: ItemTooltipExtra = {
           baseTypeZh: data?.baseTypeZh,
@@ -177,18 +207,25 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
           flavourText: data?.flavourText,
           description: data?.description,
         };
-        clientTooltipCache.set(cacheKey, normalized);
+        tooltipDetailCache.set(cacheKey, {
+          data: normalized,
+          etag,
+          marketUpdatedAt,
+          checkedAt: Date.now(),
+        });
         setExtra(normalized);
         setLoadingExtra(false);
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err?.name === 'AbortError') return;
         if (!cancelled) setLoadingExtra(false);
       });
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [item, game, lang, selectedLeague]);
+  }, [item, game, lang, selectedLeague, marketUpdatedAt]);
 
   if (!item || !anchorRect) return null;
 
@@ -278,16 +315,19 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
 
   return createPortal(
     <div
+      data-item-tooltip-card="true"
       style={{
         left: `${left}px`,
         top: `${top}px`,
         width: `${cardWidth}px`,
         maxHeight: isMobileOrLandscape ? 'calc(100vh - 16px)' : 'calc(100vh - 24px)',
       }}
-      className={`fixed z-[9999] max-w-[94vw] pointer-events-none rounded-lg bg-[#0b0c10]/95 backdrop-blur-md border ${theme.border} overflow-y-auto no-scrollbar text-xs transition-opacity duration-100 shadow-2xl`}
+      className={`fixed z-[9999] max-w-[94vw] ${
+        interactive ? 'pointer-events-auto' : 'pointer-events-none'
+      } rounded-lg bg-[#0b0c10]/95 backdrop-blur-md border ${theme.border} overflow-y-auto no-scrollbar text-xs transition-opacity duration-100 shadow-2xl`}
     >
       {/* PoE Item Header */}
-      <div className={`px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex items-center space-x-2.5 sm:space-x-3 ${theme.headerBg}`}>
+      <div className={`px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex items-center space-x-2.5 sm:space-x-3 relative ${theme.headerBg}`}>
         <div className="w-8 h-8 sm:w-11 sm:h-11 rounded bg-black/60 border border-white/15 p-0.5 sm:p-1 flex items-center justify-center shrink-0">
           {item.icon && (
             <img
@@ -297,7 +337,7 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
             />
           )}
         </div>
-        <div className="min-w-0 flex-1 text-center">
+        <div className="min-w-0 flex-1 text-center pr-4">
           <div className={`font-bold text-xs sm:text-sm leading-snug truncate ${theme.titleColor}`}>
             {titleToDisplay}
           </div>
@@ -322,6 +362,19 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
             )}
           </div>
         </div>
+        {interactive && onClose && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            aria-label={lang === 'zh' ? '关闭详情' : 'Close details'}
+            className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0 self-start"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/* PoE Item Body */}
@@ -585,3 +638,4 @@ export const ItemHoverTooltip: React.FC<ItemHoverTooltipProps> = ({
     document.body
   );
 };
+
