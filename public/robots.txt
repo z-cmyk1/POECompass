@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://poecompass.onrender.com/sitemap.xml
