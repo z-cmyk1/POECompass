@@ -1,3 +1,4 @@
+# Public pages can be crawled by search engines.
 User-agent: *
 Allow: /
 
